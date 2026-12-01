@@ -123,7 +123,7 @@ def load_posters():
         bg = im.resize((int(im.width * sc), int(im.height * sc)), Image.BILINEAR)
         bg = bg.crop(((bg.width - W) // 2, (bg.height - H) // 2, (bg.width - W) // 2 + W, (bg.height - H) // 2 + H))
         bg = bg.filter(ImageFilter.GaussianBlur(28))
-        BLUR[key] = Image.blend(bg, Image.new("RGB", (W, H), (8, 14, 34)), 0.62)
+        BLUR[key] = Image.blend(bg, Image.new("RGB", (W, H), (8, 14, 34)), 0.45)
 
 
 def panel(img, src, box_a, box_b, k, top=300, bottom=1300, maxw=1000):
@@ -141,37 +141,82 @@ def panel(img, src, box_a, box_b, k, top=300, bottom=1300, maxw=1000):
     img.paste(crop, (x, y), mask)
 
 
+SAFE_BOTTOM = 1040   # visuals stay above this; subtitles sit at ~1110-1210 (Shorts UI covers the lower part)
+
+
+def scaled(img, fn, t, L, s=0.75, top=250, src_top=170):
+    """Draw a full-frame scene on a transparent layer, shrink it and paste it inside the safe zone."""
+    ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    fn(ImageDraw.Draw(ov), t, L)
+    src_h = int((SAFE_BOTTOM - top) / s)
+    reg = ov.crop((0, src_top, W, src_top + src_h))
+    reg = reg.resize((int(W * s), int(src_h * s)), Image.LANCZOS)
+    img.paste(reg, ((W - reg.width) // 2, top), reg)
+
+
+def fleming_scene(d, t, L):
+    scene_fleming(d, t, L)
+    if L > 0.8:
+        label(d, W / 2, 1170, "Aleksandr Fleming", F[56], CYAN)
+
+
 def a_frame(img, d, idx, t, L, dur):
     k = L / dur
     if idx == 0:
-        img.paste(BLUR["1"])
-        panel(img, P1, (0, 0, 388, 515), (20, 20, 368, 480), k, top=430, bottom=1290)
-        title_card(d, L)
+        # cover: whole poster visible from the very first frame (no black screen)
+        img.paste(BLUR["1"].point(lambda v: min(255, int(v * 1.25))))
+        z = 1.0 + 0.04 * ease(k)
+        pw = int(W * 0.9 * z)
+        pst = P1.resize((pw, int(P1.height * pw / P1.width)), Image.LANCZOS)
+        img.paste(pst, ((W - pw) // 2, 330))
+        d = ImageDraw.Draw(img)
+        d.rounded_rectangle((60, 190, W - 60, 380), 40, fill=(200, 40, 60), outline=WHITE, width=5)
+        text_c(d, 208, "PENITSILLIN", F[88], WHITE, 1.0, base=(200, 40, 60))
+        text_c(d, 310, "antibiotigini o'rganamiz!", F[56], (255, 230, 120), 1.0, base=(200, 40, 60))
+        # dark band behind subtitles so they stay readable over the poster
+        if t >= ab.GROUPS[0][0]:
+            d.rounded_rectangle((110, 1085, W - 110, 1235), 40, fill=(10, 16, 36))
     elif idx == 1:
         img.paste(BLUR["1"])
-        scene_fleming(d, t, L)
-        if L > 0.8:
-            label(d, W / 2, 1170, "Aleksandr Fleming", F[56], CYAN)
+        scaled(img, fleming_scene, t, L, s=0.72)
     elif idx == 2:
         img.paste(BLUR["1"])
-        mp.scene_nobel(d, t, L)
+        scaled(img, mp.scene_nobel, t, L, s=0.8, top=260, src_top=330)
     elif idx == 3:
         img.paste(BLUR["1"])
-        panel(img, P1, (200, 170, 385, 310), (204, 172, 385, 306), k)
-        label(d, W / 2, 210, "Asosiy ta'sir", F[72], YEL)
+        panel(img, P1, (200, 170, 385, 310), (204, 172, 385, 306), k, top=330, bottom=SAFE_BOTTOM, maxw=940)
+        label(d, W / 2, 205, "Asosiy ta'sir", F[72], YEL)
     elif idx == 4:
         img.paste(BLUR["2"])
-        panel(img, P2, (0, 363, 388, 478), (0, 363, 250, 478), k)
-        label(d, W / 2, 210, "Eliminatsiya: BUYRAK", F[72], YEL)
+        panel(img, P2, (0, 363, 388, 478), (0, 363, 250, 478), k, top=330, bottom=SAFE_BOTTOM, maxw=940)
+        label(d, W / 2, 205, "Eliminatsiya: BUYRAK", F[72], YEL)
     elif idx == 5:
         img.paste(BLUR["2"])
-        panel(img, P2, (0, 197, 388, 295), (0, 197, 260, 295), k, top=300, bottom=900)
-        chips(d, ["Zotiljam", "Saramas", "Skarlatina"], L, 930)
+        panel(img, P2, (0, 197, 388, 295), (0, 197, 260, 295), k, top=230, bottom=640, maxw=940)
+        for j, n in enumerate(["Zotiljam", "Saramas", "Skarlatina"]):
+            a = ease((L - 0.3 - j * 0.5) / 0.3)
+            if a > 0:
+                w = d.textlength(n, font=F[56]) + 80
+                y = 690 + j * 115
+                d.rounded_rectangle((W / 2 - w / 2, y, W / 2 + w / 2, y + 95), 48, fill=(30, 50, 100), outline=CYAN, width=4)
+                label(d, W / 2, y + 16, n, F[56], WHITE)
     else:
         img.paste(BLUR["1"])
-        panel(img, P1, (25, 425, 365, 475), (25, 425, 365, 475), 0, top=1530, bottom=1680)
-        d2 = ImageDraw.Draw(img)
-        mp.scene_allergy(d2, t, L)
+        cx, cy, s = W / 2, 400, 0.85 + 0.04 * math.sin(t * 8)
+        d.polygon([(cx, cy - 170 * s), (cx - 190 * s, cy + 150 * s), (cx + 190 * s, cy + 150 * s)], fill=YEL)
+        ww = d.textlength("!", font=F[110])
+        d.text((cx - ww / 2, cy - 70 * s), "!", font=F[110], fill=(30, 30, 40))
+        label(d, W / 2, 545, "ALLERGIYA", F[88], RED)
+        if L > 1.5:
+            pulse = 1 + 0.05 * math.sin(t * 6)
+            bw, bh = 700 * pulse, 130 * pulse
+            d.rounded_rectangle((W / 2 - bw / 2, 740 - bh / 2, W / 2 + bw / 2, 740 + bh / 2), 40, fill=RED)
+            text_c(d, 740 - 42, "OBUNA BO'LING", F[72], WHITE, 1.0, base=RED)
+        panel(img, P1, (25, 425, 365, 475), (25, 425, 365, 475), 0, top=850, bottom=975, maxw=900)
+        d = ImageDraw.Draw(img)
+        msg = "Faqat ta'limiy maqsadda. Shifokor bilan maslahatlashing."
+        d.text((W / 2 - d.textlength(msg, font=FR[34]) / 2, 1000), msg, font=FR[34], fill=(225, 230, 245),
+               stroke_width=3, stroke_fill=(8, 12, 28))
 
 
 # ---------- render ----------
@@ -195,7 +240,7 @@ def frame(i, mode):
         d = ImageDraw.Draw(img)
     header(d, t)
     ab.subtitles(d, t)
-    if t < 0.4 or t > DUR - 0.4:
+    if mode == "anim" and (t < 0.4 or t > DUR - 0.4):
         k = min(t, DUR - t) / 0.4
         img = Image.blend(Image.new("RGB", (W, H)), img, max(0, k))
     return img
@@ -206,6 +251,7 @@ if __name__ == "__main__":
     name = "penicillin_v2_animatsion" if mode == "anim" else "penicillin_v2_rasmli"
     if mode != "anim":
         load_posters()
+        ab.SUB_Y, ab.SUB_MAXW = 1110, W - 300   # Shorts-safe: above channel name/caption, clear of right-side buttons
     ab.write_srt(name + ".srt")
     music("music.wav")
     p = subprocess.Popen([

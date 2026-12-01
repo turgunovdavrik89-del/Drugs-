@@ -8,6 +8,8 @@ from make_video import (W, H, FPS, DUR, N, F, FR, BG, BG2, STARS, CYAN, RED, YEL
                         BOLD, ease, text_c, wrap_lines, header, cap, music)
 
 SUB = ImageFont.truetype(BOLD, 80)
+SUB_Y = 1400      # top of subtitle line
+SUB_MAXW = W - 120
 BACT = (110, 210, 120)
 VIRUS = (235, 90, 120)
 MOLD = (90, 170, 190)
@@ -65,10 +67,10 @@ def subtitles(d, t):
     for s, e, g in GROUPS:
         if s <= t < e + 0.12:
             pop = ease((t - s) / 0.15)
-            y = 1400 + (1 - pop) * 30
+            y = SUB_Y + (1 - pop) * 30
             line = " ".join(w for w, _, _ in g)
             font = SUB
-            while d.textlength(line, font=font) > W - 120:
+            while d.textlength(line, font=font) > SUB_MAXW:
                 font = ImageFont.truetype(BOLD, font.size - 4)
             total = d.textlength(line, font=font)
             x = (W - total) / 2
