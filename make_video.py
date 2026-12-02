@@ -211,7 +211,7 @@ def music_old(path):
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(out.tobytes())
 
 
-def music(path, dur=DUR):
+def music_calm(path, dur=DUR):
     """Calm, warm 'medical documentary' track: soft piano arpeggios, bell melody, pad, bass, reverb.
     Progression Cmaj7 - Am7 - Fmaj7 - G6, generated from scratch (no samples, copyright-free). Stereo WAV."""
     sr = 44100
@@ -281,6 +281,12 @@ def music(path, dur=DUR):
     out = (st * 32767).astype(np.int16)
     with wave.open(path, "wb") as w:
         w.setnchannels(2); w.setsampwidth(2); w.setframerate(sr); w.writeframes(out.tobytes())
+
+
+def music(path, dur=DUR):
+    """Default background track for all videos: lo-fi style (see music_styles.py)."""
+    from music_styles import lofi
+    lofi(path, dur)
 
 
 if __name__ == "__main__":

@@ -101,8 +101,8 @@ BELL = [1.0, 0.0, 0.25, 0.0, 0.08]
 
 def tinch_pianino(path, dur=30):
     """1. Calm piano + bell (current default)."""
-    from make_video import music
-    music(path, dur=dur)
+    from make_video import music_calm
+    music_calm(path, dur=dur)
 
 
 def kashfiyot(path, dur=30):
