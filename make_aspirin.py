@@ -15,7 +15,7 @@ ab.SCENES = [
     (13.5, 19.0, "U og'riq, isitma va yallig'lanishga qarshi qo'llaniladi."),
     (19.0, 25.0, "Aspirin trombotsitlarning yopishib qolishining oldini oladi va qonni suyultiradi. "
                  "Bu ta'sir 7–10 kun davom etadi."),
-    (25.0, 30.0, "Diqqat: 16 yoshgacha bolalarga shifokorsiz berilmaydi! Obuna bo'ling!"),
+    (25.0, 30.0, "Diqqat: 16 yoshga to'lmaganlarga faqat shifokor tavsiyasi bilan beriladi! Obuna bo'ling!"),
 ]
 ab.GROUPS = ab.build_words()
 ab.SUB_Y, ab.SUB_MAXW = 1110, W - 300
@@ -157,8 +157,9 @@ def s_outro(d, t, L):
     d.polygon([(cx, cy - 170 * s), (cx - 190 * s, cy + 150 * s), (cx + 190 * s, cy + 150 * s)], fill=YEL)
     ww = d.textlength("!", font=F[110])
     d.text((cx - ww / 2, cy - 70 * s), "!", font=F[110], fill=(30, 30, 40))
-    label(d, W / 2, 545, "16 yoshgacha —", F[72], RED)
-    label(d, W / 2, 640, "shifokorsiz emas!", F[72], RED)
+    label(d, W / 2, 540, "16 yoshga to'lmaganlarga", F[56], RED)
+    label(d, W / 2, 615, "faqat shifokor", F[56], WHITE)
+    label(d, W / 2, 690, "tavsiyasi bilan!", F[56], WHITE)
     if L > 1.8:
         pulse = 1 + 0.05 * math.sin(t * 6)
         bw, bh = 700 * pulse, 125 * pulse
