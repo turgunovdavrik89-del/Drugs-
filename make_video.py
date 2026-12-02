@@ -187,7 +187,8 @@ def frame(i):
     return img
 
 
-def music(path):
+def music_old(path):
+    """Original synth-pad + kick track (kept for reference)."""
     sr = 44100
     tt = np.arange(int(sr * DUR)) / sr
     chords = [[220.0, 261.6, 329.6], [174.6, 220.0, 261.6], [196.0, 246.9, 293.7], [164.8, 207.7, 246.9]]
@@ -198,11 +199,9 @@ def music(path):
         env = np.clip(np.minimum((tt[m] - s) / 0.4, (e - tt[m]) / 0.4), 0, 1)
         for f in ch:
             out[m] += env * (np.sin(2 * np.pi * f * tt[m]) + 0.3 * np.sin(2 * np.pi * f * 2 * tt[m]))
-    # soft kick on each beat (100 bpm)
     beat = 0.6
     ph = tt % beat
     out += 1.6 * np.sin(2 * np.pi * (60 + 80 * np.exp(-ph * 30)) * ph) * np.exp(-ph * 12)
-    # tick hi-hat
     ph2 = (tt + beat / 2) % beat
     out += 0.15 * np.random.default_rng(0).standard_normal(len(tt)) * np.exp(-ph2 * 60)
     fade = np.clip(np.minimum(tt / 1.0, (DUR - tt) / 1.5), 0, 1)
@@ -210,6 +209,78 @@ def music(path):
     out = (out / np.abs(out).max() * 0.6 * 32767).astype(np.int16)
     with wave.open(path, "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(out.tobytes())
+
+
+def music(path, dur=DUR):
+    """Calm, warm 'medical documentary' track: soft piano arpeggios, bell melody, pad, bass, reverb.
+    Progression Cmaj7 - Am7 - Fmaj7 - G6, generated from scratch (no samples, copyright-free). Stereo WAV."""
+    sr = 44100
+    n = int(sr * (dur + 2.0))
+    tt = np.arange(n) / sr
+    f = lambda m: 440.0 * 2 ** ((m - 69) / 12)
+    chords = [[48, 52, 55, 59], [45, 48, 52, 55], [41, 45, 48, 52], [43, 47, 50, 52]]
+    seg = 3.75
+    L = np.zeros(n); R = np.zeros(n)
+
+    def tone(m, start, length, amp, harm, tau, pan=0.0, attack=0.006):
+        i0 = int(start * sr); i1 = min(n, i0 + int(length * sr))
+        if i0 >= n:
+            return
+        x = tt[: i1 - i0]
+        env = np.minimum(x / attack, 1.0) * np.exp(-x / tau) * np.clip((x[-1] - x) / 0.25, 0, 1)
+        sig = sum(a * np.sin(2 * np.pi * f(m) * (h + 1) * x) for h, a in enumerate(harm)) * env * amp
+        L[i0:i1] += sig * (1 - pan) ; R[i0:i1] += sig * (1 + pan)
+
+    piano = [1.0, 0.45, 0.22, 0.1, 0.05]
+    bell = [1.0, 0.0, 0.25, 0.0, 0.08]
+    pattern = [0, 1, 2, 3, 2, 1, 2, 3]
+    melody = [79, 76, 77, 74, 76, 72, 74, 71]          # gentle top line in bars 5-8
+    nseg = int(np.ceil(dur / seg))
+    for k in range(nseg):
+        ch = chords[k % 4]
+        t0 = k * seg
+        # pad: slow swell, slightly detuned pair for warmth
+        i0 = int(t0 * sr); i1 = min(n, int((t0 + seg + 1.2) * sr))
+        x = tt[: i1 - i0]
+        env = np.clip(x / 1.0, 0, 1) * np.clip((seg + 1.2 - x) / 1.2, 0, 1)
+        for m in ch:
+            for det, pan in ((-0.25, -0.4), (0.25, 0.4)):
+                sig = 0.035 * env * np.sin(2 * np.pi * (f(m) + det) * x)
+                L[i0:i1] += sig * (1 - pan); R[i0:i1] += sig * (1 + pan)
+        # bass
+        tone(ch[0] - 12, t0, 3.6, 0.22, [1.0, 0.3], 1.6)
+        # piano arpeggio (8ths)
+        for j, p_ in enumerate(pattern):
+            m = ch[p_] + 24
+            tone(m, t0 + j * seg / 8, 1.8, 0.11, piano, 0.55, pan=0.35 if j % 2 else -0.35)
+        # bell melody in the second half
+        if k >= 4:
+            tone(melody[(k - 4) * 2 % 8], t0, 2.2, 0.09, bell, 1.1, pan=0.1)
+            tone(melody[((k - 4) * 2 + 1) % 8], t0 + seg / 2, 2.2, 0.08, bell, 1.1, pan=-0.1)
+
+    # simple stereo reverb: convolve with decaying noise
+    rng = np.random.default_rng(7)
+    ir_len = int(1.6 * sr)
+    decay = np.exp(-np.arange(ir_len) / (0.45 * sr))
+    def verb(x, seed):
+        ir = np.random.default_rng(seed).standard_normal(ir_len) * decay
+        ir /= np.sqrt((ir ** 2).sum())
+        m = len(x) + ir_len
+        size = 1 << (m - 1).bit_length()
+        y = np.fft.irfft(np.fft.rfft(x, size) * np.fft.rfft(ir, size), size)[: len(x)]
+        return y
+    L = 0.75 * L + 0.35 * verb(L, 1)
+    R = 0.75 * R + 0.35 * verb(R, 2)
+    ns = int(sr * dur)
+    L, R = L[:ns], R[:ns]
+    t2 = tt[:ns]
+    fade = np.clip(np.minimum(t2 / 0.3, (dur - t2) / 1.8), 0, 1)
+    L *= fade; R *= fade
+    peak = max(np.abs(L).max(), np.abs(R).max())
+    st = np.stack([L, R], axis=1) / peak * 0.7
+    out = (st * 32767).astype(np.int16)
+    with wave.open(path, "wb") as w:
+        w.setnchannels(2); w.setsampwidth(2); w.setframerate(sr); w.writeframes(out.tobytes())
 
 
 if __name__ == "__main__":
