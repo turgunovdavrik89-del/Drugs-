@@ -57,7 +57,7 @@ class Mix:
         x = self.t[:k]
         self.add(start, amp * nz[:k] * np.exp(-x / tau), pan)
 
-    def finish(self, path, verb=0.3, lowpass=None, crackle=False):
+    def finish(self, path, verb=0.3, lowpass=None, crackle=False, fade_in=0.3, fade_out=1.8):
         rng = np.random.default_rng(7)
         ir_len = int(1.6 * SR)
         decay = np.exp(-np.arange(ir_len) / (0.45 * SR))
@@ -86,7 +86,7 @@ class Mix:
             L, R = lp(L), lp(R)
         ns = int(SR * self.dur)
         L, R, t = L[:ns], R[:ns], self.t[:ns]
-        fade = np.clip(np.minimum(t / 0.3, (self.dur - t) / 1.8), 0, 1)
+        fade = np.clip(np.minimum(t / fade_in, (self.dur - t) / fade_out), 0, 1)
         st = np.stack([L * fade, R * fade], axis=1)
         st = st / np.sqrt((st ** 2).mean()) * 0.14      # equal loudness across styles
         st = np.tanh(st * 1.4) / 1.4                   # gentle limiter instead of peak normalisation
@@ -163,7 +163,7 @@ def yurak(path, dur=30):
     m.finish(path, verb=0.4, lowpass=6000)
 
 
-def lofi(path, dur=30):
+def lofi(path, dur=30, fade_in=0.3, fade_out=1.8):
     """5. Lo-fi study beat — mellow electric piano, swung drums, vinyl crackle."""
     m = Mix(dur)
     beat = 60 / 80
@@ -184,7 +184,7 @@ def lofi(path, dur=30):
         for j in range(4):
             m.noise_hit(t0 + j * beat, 0.012, 0.02, 0.06, bright=2, pan=0.3, seed=200 + k * 8 + j)
             m.noise_hit(t0 + j * beat + sw, 0.008, 0.02, 0.06, bright=2, pan=0.3, seed=300 + k * 8 + j)
-    m.finish(path, verb=0.25, lowpass=3500, crackle=True)
+    m.finish(path, verb=0.25, lowpass=3500, crackle=True, fade_in=fade_in, fade_out=fade_out)
 
 
 STYLES = {
