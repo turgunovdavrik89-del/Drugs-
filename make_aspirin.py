@@ -9,11 +9,12 @@ from make_video import W, H, FPS, DUR, N, F, FR, BG, STARS, CYAN, RED, YEL, WHIT
 from make_antibiotics import label, cross, check
 
 ab.SCENES = [
-    (0.0, 3.5, "Daraxt po'stlog'idan dori? Bu — aspirin!"),
-    (3.5, 8.5, "Qadimgi misrliklar og'riqqa qarshi tol daraxti po'stlog'idan foydalanishgan. Unda salitsin bor."),
-    (8.5, 13.5, "1897-yilda olimlar undan toza modda — atsetilsalitsil kislotani sintez qilishdi."),
-    (13.5, 19.0, "Aspirin COX fermentini butunlay o'chiradi: og'riq, isitma va yallig'lanish kamayadi."),
-    (19.0, 25.0, "U trombotsitlarni bir-biriga yopishtirmaydi — qon suyuladi. Bu ta'sir 7–10 kun saqlanadi."),
+    (0.0, 3.5, "Tol daraxti po'stlog'idan boshlangan dori — bu ASPIRIN!"),
+    (3.5, 8.5, "3500 yil oldin odamlar og'riqqa qarshi tol po'stlog'idan foydalanishgan. Unda salitsin bor."),
+    (8.5, 13.5, "1897-yilda laboratoriyada atsetilsalitsil kislota — aspirin sintez qilingan."),
+    (13.5, 19.0, "U og'riq, isitma va yallig'lanishga qarshi qo'llaniladi."),
+    (19.0, 25.0, "Aspirin trombotsitlarning yopishib qolishining oldini oladi va qonni suyultiradi. "
+                 "Bu ta'sir 7–10 kun davom etadi."),
     (25.0, 30.0, "Diqqat: 16 yoshgacha bolalarga shifokorsiz berilmaydi! Obuna bo'ling!"),
 ]
 ab.GROUPS = ab.build_words()
