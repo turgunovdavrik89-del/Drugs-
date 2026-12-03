@@ -8,7 +8,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 import make_v3 as v3
 import music_styles as ms
-from make_video import W, H, FPS, FR
+from make_video import W, H, FPS, FR, F
+from make_antibiotics import label
 
 FR_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "3d", "frames", "cartoon")
 Y0, DUR = 190, 22.0
@@ -64,6 +65,13 @@ def renderer(img, t, L):
     global FLOOR
     fr = Image.open(frame_path(t)).convert("RGBA")
     img.paste(fr, (0, Y0), fr)
+    d0 = ImageDraw.Draw(img)
+    if t < 3.0:                                   # hook title on the very first frame
+        label(d0, W / 2, 215, "TINY PILL vs HEADACHE", F[56], (255, 225, 80))
+    elif t >= 19.4:                               # end card -> comments + replays
+        k = 1 + 0.05 * math.sin(t * 8)
+        label(d0, W / 2, 205, "PART 2?", F[110], (255, 90, 110))
+        label(d0, W / 2, 335, "Comment YES!", F[56], (255, 255, 255))
     # continue the stage floor below the 3D canvas so there is no hard crop line
     bottom = fr.getpixel((W // 2, fr.height - 1))[:3]
     d = ImageDraw.Draw(img)

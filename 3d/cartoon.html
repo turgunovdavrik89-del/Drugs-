@@ -19,7 +19,7 @@ document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 const camera = new THREE.PerspectiveCamera(40, CW / CH, 0.1, 100);
-const CAM = new THREE.Vector3(0, 2.3, 7.8), LOOK = new THREE.Vector3(0, 1.55, 0);
+const CAM = new THREE.Vector3(0, 2.2, 6.9), LOOK = new THREE.Vector3(0, 1.5, 0);
 
 const key = new THREE.DirectionalLight(0xfff3e0, 2.4); key.position.set(-3, 6, 5);
 key.castShadow = true; key.shadow.mapSize.set(1024, 1024);
