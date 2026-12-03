@@ -1,0 +1,296 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:transparent}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+</head><body>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const CW = 1080, CH = 850;
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(CW, CH);
+renderer.setClearColor(0x000000, 0);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.95;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(32, CW / CH, 0.1, 100);
+camera.position.set(0, 0.9, 9.2);
+camera.lookAt(0, -0.15, 0);
+
+const key = new THREE.DirectionalLight(0xfff0dc, 2.0); key.position.set(-4, 6, 6); scene.add(key);
+const rim = new THREE.DirectionalLight(0x59d8ff, 2.2); rim.position.set(5, 2, -5); scene.add(rim);
+const rim2 = new THREE.DirectionalLight(0xff9ad0, 0.9); rim2.position.set(-6, -1, -3); scene.add(rim2);
+scene.add(new THREE.HemisphereLight(0xbcd8ff, 0x331a20, 0.5));
+
+// ---------- helpers ----------
+const sstep = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+const ease = k => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
+const lerp = (a, b, k) => a + (b - a) * k;
+function rng(seed) { let s = seed * 9301 + 49297; return () => (s = (s * 9301 + 49297) % 233280) / 233280; }
+
+// ---------- liver ----------
+function liverGeometry() {
+  let g = new THREE.IcosahedronGeometry(1, 48);
+  g.deleteAttribute('normal'); g.deleteAttribute('uv');
+  g = mergeVertices(g, 1e-4);
+  const P = g.attributes.position, n = P.count;
+  const col = new Float32Array(n * 3);
+  const c0 = new THREE.Color(0x7c2620), c1 = new THREE.Color(0x4a1214), c2 = new THREE.Color(0x9a382c);
+  const tmp = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    let x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+    const ox = x, oy = y, oz = z;
+    // lobes: big right lobe (x<0), thin tapering left lobe (x>0)
+    const tp = sstep(-0.1, 1.0, x);
+    x *= 2.35 + 0.45 * tp;
+    y *= 1.2 - 0.62 * tp;
+    z *= 1.45 - 0.6 * tp;
+    // flat, slightly concave visceral surface (underside)
+    if (oy < 0) {
+      y *= 0.62;
+      y += 0.30 * Math.exp(-(((ox + 0.1) ** 2) * 6 + ((oz - 0.05) ** 2) * 5)) * sstep(0, -0.4, oy);
+    }
+    // dome the top, thin the anterior edge
+    y += 0.12 * (1 - tp) * Math.max(0, oy) * Math.max(0, 1 - ox * ox);
+    if (oz > 0) y *= 1 - 0.35 * sstep(0.2, 1, oz);
+    // falciform groove between lobes on top
+    y -= 0.2 * Math.exp(-(((ox - 0.28) / 0.09) ** 2)) * sstep(0.1, 0.5, oy);
+    // inferior notch at the front
+    const nz = Math.exp(-(((ox - 0.28) / 0.1) ** 2)) * sstep(0.4, 0.9, oz);
+    z -= 0.45 * nz; y += 0.15 * nz;
+    // organic low + fine noise along the normal direction
+    const lo = 0.03 * (Math.sin(3.1 * ox + 1.3 * oy + 0.5) + Math.sin(4.2 * oz - 2.3 * ox) + Math.sin(5 * oy + 2.1 * oz));
+    const hi = 0.003 * (Math.sin(17 * ox + 3 * oz) * Math.sin(15 * oy - 7 * oz) + Math.sin(23 * oz + 11 * ox));
+    const d = 1 + lo + hi;
+    x *= d; y *= d; z *= d;
+    P.setXYZ(i, x, y, z);
+    // vertex colour variation
+    const k = sstep(-0.9, 0.9, oy), m = 0.5 + 0.5 * Math.sin(6 * ox + 4 * oz + 2 * oy);
+    tmp.copy(c1).lerp(c0, k).lerp(c2, 0.35 * m * k);
+    col[i * 3] = tmp.r; col[i * 3 + 1] = tmp.g; col[i * 3 + 2] = tmp.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+const liverMat = new THREE.MeshPhysicalMaterial({
+  color: 0xffffff, vertexColors: true, roughness: 0.45, metalness: 0.0,
+  clearcoat: 0.55, clearcoatRoughness: 0.22, sheen: 0.25, sheenColor: new THREE.Color(0xff7a6a), sheenRoughness: 0.5,
+  emissive: new THREE.Color(0x000000), envMapIntensity: 1.1,
+});
+const liverGroup = new THREE.Group();
+const liverMesh = new THREE.Mesh(liverGeometry(), liverMat);
+liverGroup.add(liverMesh);
+
+function tube(pts, r, color, em = 0) {
+  const curve = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)));
+  const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.35, clearcoat: 0.8, emissive: color, emissiveIntensity: em });
+  return new THREE.Mesh(new THREE.TubeGeometry(curve, 48, r, 16, false), m);
+}
+liverGroup.add(tube([[-0.2, -0.35, -0.3], [-0.2, -0.75, -0.55], [0.1, -1.2, -0.9], [0.5, -1.6, -1.0]], 0.13, 0x39419a, 0.05)); // portal vein
+liverGroup.add(tube([[0.1, -0.3, -0.35], [0.35, -0.7, -0.6], [0.8, -1.1, -0.8]], 0.07, 0xc22a3a, 0.1));                         // hepatic artery
+liverGroup.add(tube([[-0.9, 0.3, -0.8], [-0.95, 0.8, -0.9], [-0.95, 1.1, -0.9]], 0.15, 0x2c3280, 0.05));                    // vena cava
+const gb = new THREE.Mesh(new THREE.SphereGeometry(0.3, 32, 24), new THREE.MeshPhysicalMaterial({ color: 0x4f9b3a, roughness: 0.3, clearcoat: 1, transmission: 0 }));
+gb.scale.set(1.3, 0.8, 0.8); gb.position.set(-1.0, -0.5, 0.75); liverGroup.add(gb);
+liverGroup.position.set(0, -0.05, 0);
+scene.add(liverGroup);
+
+// ---------- tablet ----------
+function tabletGeometry() {
+  const R = 1, T = 0.26, b = 0.17, NP = 70, NA = 14;
+  const ye = T - 0.03;                      // plate edge height (plate is slightly domed)
+  const top = [];
+  for (let i = 0; i <= NP; i++) { const r = (R - b) * (i / NP); top.push([r, T - 0.03 * (r / (R - b)) ** 2]); }
+  const fil = [];
+  for (let i = 1; i <= NA; i++) { const a = (i / NA) * Math.PI / 2; fil.push([R - b + b * Math.sin(a), ye - b + b * Math.cos(a)]); }
+  const upper = top.concat(fil);            // centre -> rim (upper half)
+  const lower = upper.slice().reverse().map(([r, y]) => [r, -y]);   // rim -> centre (lower half)
+  const prof = lower.reverse().concat(upper.slice().reverse());      // bottom centre -> up the side -> top centre
+  // build bottom-centre -> bottom rim -> top rim -> top centre
+  const bottomHalf = upper.map(([r, y]) => [r, -y]);                 // centre -> rim, y<0
+  const pts = bottomHalf.concat(upper.slice().reverse());           // centre(bottom) .. rim(bottom) .. rim(top) .. centre(top)
+  let g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 220);
+  g.deleteAttribute('normal'); g.deleteAttribute('uv');
+  g = mergeVertices(g, 1e-4);
+  const P = g.attributes.position;
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i), r = Math.hypot(x, z);
+    if (Math.abs(y) > 0.12) {
+      const s = Math.sign(y);
+      let dep = 0.07 * Math.exp(-((x / 0.035) ** 2)) * sstep(0.9, 0.72, r);          // score line
+      dep += 0.025 * Math.exp(-(((r - 0.76) / 0.02) ** 2));                          // engraved ring
+      P.setY(i, y - s * dep);
+    }
+  }
+  g.computeVertexNormals();
+  return g;
+}
+const tabletMat = new THREE.MeshPhysicalMaterial({ color: 0xf6f4ee, roughness: 0.42, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.3, sheen: 0.4, sheenColor: new THREE.Color(0xdde8ff), envMapIntensity: 1.0 });
+const tabletGeo = tabletGeometry();
+function makeTablet() { const m = new THREE.Mesh(tabletGeo, tabletMat); const g = new THREE.Group(); g.add(m); return g; }
+const tabletA = makeTablet(); scene.add(tabletA);
+
+// ---------- glass of drink ----------
+function lathe(pts, seg = 64) { return new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg); }
+const glassGroup = new THREE.Group();
+const outer = lathe([[0.0, -1.0], [0.62, -1.0], [0.66, -0.96], [0.76, 1.0], [0.8, 1.0], [0.8, 1.02]].map(([r, y]) => [r, y]), 72);
+glassGroup.add(new THREE.Mesh(outer, new THREE.MeshPhysicalMaterial({ color: 0xdceeff, roughness: 0.03, metalness: 0, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false, clearcoat: 1, envMapIntensity: 2.0 })));
+const liquidMat = new THREE.MeshPhysicalMaterial({ color: 0xe39a1f, roughness: 0.12, emissive: 0xc06a08, emissiveIntensity: 0.35, transparent: true, opacity: 0.93, clearcoat: 0.6 });
+const liquid = new THREE.Mesh(lathe([[0.0, -0.94], [0.58, -0.94], [0.62, -0.9], [0.72, 0.62], [0.0, 0.62]], 72), liquidMat);
+glassGroup.add(liquid);
+const foam = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.22, 48), new THREE.MeshStandardMaterial({ color: 0xfff3d6, roughness: 0.9 }));
+foam.position.y = 0.72; glassGroup.add(foam);
+for (let i = 0; i < 9; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.17, 20, 14), foam.material); const a = i / 9 * 6.283; s.position.set(Math.cos(a) * 0.5, 0.84, Math.sin(a) * 0.5); glassGroup.add(s); }
+const bubbles = new THREE.InstancedMesh(new THREE.SphereGeometry(0.035, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff1c8, transparent: true, opacity: 0.8 }), 30);
+glassGroup.add(bubbles);
+scene.add(glassGroup);
+
+// ---------- molecules (toxic / detox orbs) + drops + ring ----------
+const NORB = 36;
+const orbGeo = new THREE.SphereGeometry(0.11, 20, 16);
+const orbMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+const orbs = new THREE.InstancedMesh(orbGeo, orbMat, NORB);
+orbs.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(NORB * 3), 3);
+scene.add(orbs);
+const halo = new THREE.InstancedMesh(new THREE.SphereGeometry(0.2, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22, depthWrite: false }), NORB);
+halo.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(NORB * 3), 3);
+scene.add(halo);
+const drops = new THREE.InstancedMesh(new THREE.SphereGeometry(0.09, 14, 12), new THREE.MeshPhysicalMaterial({ color: 0xe39a1f, emissive: 0xc06a08, emissiveIntensity: 0.4, roughness: 0.1, clearcoat: 1 }), 14);
+scene.add(drops);
+const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.025, 12, 128), new THREE.MeshBasicMaterial({ color: 0x4ef08a, transparent: true, opacity: 0 }));
+ring.rotation.x = Math.PI / 2; scene.add(ring);
+
+const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), Pv = new THREE.Vector3(), C = new THREE.Color();
+const ORANGE = new THREE.Color(0xff8a22), GREEN = new THREE.Color(0x4ef08a), RED = new THREE.Color(0xff3b3b);
+
+function setOrbs(count, t, cx, cy, spread, colorFn, scaleFn) {
+  for (let i = 0; i < NORB; i++) {
+    const r = rng(i + 3);
+    const on = i < count;
+    const th0 = r() * 6.283, ph = (r() - 0.5) * 2.2, rad = 1.0 + r() * 0.55, sp = 0.35 + r() * 0.5;
+    const th = th0 + t * sp * (i % 2 ? 1 : -1);
+    Pv.set(cx + Math.cos(th) * 2.35 * rad * spread, cy + Math.sin(ph) * 1.25 * rad * spread + Math.sin(t * 2 + i) * 0.06, Math.sin(th) * 1.6 * rad * spread);
+    const sc = on ? scaleFn(i) : 0;
+    S.set(sc, sc, sc); M.compose(Pv, Q.identity(), S);
+    orbs.setMatrixAt(i, M);
+    S.set(sc * 1.0, sc * 1.0, sc * 1.0); halo.setMatrixAt(i, M);
+    colorFn(i, C); orbs.setColorAt(i, C); halo.setColorAt(i, C);
+  }
+  orbs.instanceMatrix.needsUpdate = true; halo.instanceMatrix.needsUpdate = true;
+  orbs.instanceColor.needsUpdate = true; halo.instanceColor.needsUpdate = true;
+}
+
+function hide() {
+  tabletA.visible = false; glassGroup.visible = false; liverGroup.visible = false;
+  drops.visible = false; ring.material.opacity = 0;
+  setOrbs(0, 0, 0, 0, 1, () => {}, () => 0);
+  liverMat.emissive.setRGB(0, 0, 0); liverMat.emissiveIntensity = 1;
+  liverGroup.scale.setScalar(1); liverGroup.rotation.set(0, 0, 0); liverGroup.position.set(0, -0.05, 0);
+  camera.position.set(0, 0.9, 9.2); camera.lookAt(0, -0.15, 0);
+  glassGroup.rotation.set(0, 0, 0); tabletA.rotation.set(0, 0, 0); tabletA.scale.setScalar(1);
+  liverMat.color.setRGB(1, 1, 1);
+}
+
+function animBubbles(t) {
+  for (let i = 0; i < 30; i++) {
+    const r = rng(i + 50), a = r() * 6.283, rr = r() * 0.5, sp = 0.25 + r() * 0.3;
+    const y = -0.9 + (((t * sp + r()) % 1) * 1.5);
+    Pv.set(Math.cos(a) * rr, y, Math.sin(a) * rr); S.set(1, 1, 1); M.compose(Pv, Q.identity(), S); bubbles.setMatrixAt(i, M);
+  }
+  bubbles.instanceMatrix.needsUpdate = true;
+}
+
+// ---------- scenes ----------
+const SC = {
+  hook(L, t) {
+    // 2 s period => exact loop between the first and the last scene
+    const w = Math.sin(Math.PI * L);
+    tabletA.visible = glassGroup.visible = true;
+    tabletA.position.set(-1.75, -0.1 + 0.08 * Math.sin(Math.PI * L), 0);
+    tabletA.rotation.set(1.1 + 0.12 * w, 0.0, 0.15 + 0.35 * Math.sin(Math.PI * L + 1.0));
+    tabletA.scale.setScalar(1.15);
+    glassGroup.position.set(1.85, -0.1 + 0.08 * Math.sin(Math.PI * L + 1.5), 0);
+    glassGroup.rotation.set(0.05, 0.9 * w * 0.35 - 0.4, 0.04 * Math.sin(Math.PI * L));
+    glassGroup.scale.setScalar(1.05);
+    animBubbles(L);
+  },
+  liver_in(L, t) {
+    liverGroup.visible = true;
+    const spin = Math.sin(t * 0.8) * 0.35;
+    liverGroup.rotation.set(0.25, spin - 0.15, 0);
+    liverGroup.scale.setScalar(1 + 0.012 * Math.sin(t * 3));
+    const a = ease(L / 1.5);
+    if (L < 1.9) {
+      tabletA.visible = true;
+      tabletA.position.set(-0.3, lerp(3.2, 0.55, a), 0.6);
+      tabletA.rotation.set(1.0 + L * 1.5, L * 2.2, 0.2);
+      tabletA.scale.setScalar(lerp(0.9, 0.45, a) * (1 - ease((L - 1.5) / 0.4)));
+    }
+    const k = ease((L - 1.7) / 1.0);
+    setOrbs(Math.round(9 * k), t, 0, 0.0, 1, (i, c) => c.copy(ORANGE), () => 1.0 * k);
+  },
+  clean(L, t) {
+    liverGroup.visible = true;
+    liverGroup.rotation.set(0.25, Math.sin(t * 0.8) * 0.35 - 0.15, 0);
+    const g = 0.55 + 0.45 * Math.sin(t * 5);
+    liverMat.emissive.setRGB(0.02, 0.35 * g, 0.1 * g); liverMat.emissiveIntensity = 0.35;
+    const k = ease(L / 3.2);
+    setOrbs(9, t, 0, 0, 1 - 0.25 * k, (i, c) => c.copy(ORANGE).lerp(GREEN, ease(k * 1.6 - i / 14)), i => 1.0 - 0.95 * ease(k * 1.3 - i / 20));
+    const rp = (L * 0.8) % 1;
+    ring.position.set(0, -0.05, 0); ring.scale.setScalar(1.2 + rp * 3.4); ring.material.opacity = (1 - rp) * 0.8;
+  },
+  alcohol(L, t) {
+    liverGroup.visible = glassGroup.visible = true;
+    const k = ease(L / 3.2);
+    liverGroup.position.set(-1.1, -0.05, 0);
+    liverGroup.rotation.set(0.25, 0.1 + Math.sin(t * 0.8) * 0.2, 0);
+    liverMat.color.setRGB(lerp(1, 0.78, k), lerp(1, 0.62, k), lerp(1, 0.52, k));
+    liverMat.emissive.setRGB(0.25 * k, 0.03 * k, 0.0); liverMat.emissiveIntensity = 0.5 + 0.4 * Math.sin(t * 4);
+    liverGroup.scale.setScalar(0.82 + 0.01 * Math.sin(t * 4));
+    const e = ease(L / 0.9);
+    glassGroup.position.set(lerp(5.0, 2.05, e), -0.15, 0);
+    glassGroup.scale.setScalar(0.72);
+    const tilt = ease((L - 0.8) / 0.8);
+    glassGroup.rotation.set(0, -0.3, tilt * 0.9);
+    animBubbles(t);
+    // drops arc from the glass lip to the liver
+    drops.visible = L > 1.2;
+    for (let i = 0; i < 14; i++) {
+      const p = ((L * 0.9 + i / 14) % 1);
+      Pv.set(lerp(1.6, -0.4, p), 0.6 + 0.55 * Math.sin(Math.PI * p) - 0.7 * p * p, 0.1);
+      S.set(1, 1, 1); M.compose(Pv, Q.identity(), S); drops.setMatrixAt(i, M);
+    }
+    drops.instanceMatrix.needsUpdate = true;
+    setOrbs(9 + Math.round(18 * k), t, -1.1, 0, 0.85, (i, c) => c.copy(ORANGE).lerp(RED, 0.4 * k), () => 1.0);
+  },
+  risk(L, t) {
+    liverGroup.visible = true;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 7);
+    liverGroup.position.set(0, -0.15, 0);
+    liverGroup.rotation.set(0.25, Math.sin(t * 0.8) * 0.3, 0);
+    liverMat.color.setRGB(0.55, 0.35, 0.32);
+    liverMat.emissive.setRGB(0.9, 0.03, 0.03); liverMat.emissiveIntensity = 0.08 + 0.3 * pulse;
+    liverGroup.scale.setScalar(1.0 + 0.03 * pulse);
+    setOrbs(NORB, t * 1.4, 0, -0.1, 0.9, (i, c) => c.copy(ORANGE).lerp(RED, 0.5), () => 1.0);
+    camera.position.set(Math.sin(t * 40) * 0.03, 0.9 + Math.cos(t * 37) * 0.03, 9.2); camera.lookAt(0, -0.15, 0);
+  },
+};
+
+window.ready = true;
+window.draw = (name, L, t) => {
+  hide();
+  SC[name](L, t);
+  renderer.render(scene, camera);
+  return renderer.domElement.toDataURL('image/png');
+};
+</script></body></html>

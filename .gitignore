@@ -1,2 +1,4 @@
-music.wav
+3d/frames/
+3d/node_modules/
 __pycache__/
+music.wav
