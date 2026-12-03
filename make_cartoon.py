@@ -19,7 +19,7 @@ SCENES = [
     (3.0, 8.0, "Uh-oh... a HEADACHE attack!"),
     (8.0, 14.0, "Capsy to the rescue!"),
     (14.0, 19.0, "Headache: defeated!"),
-    (19.0, 22.0, "Wait... is that a SECOND one?!"),
+    (19.0, 22.0, "Wait... a SECOND one?! Subscribe for Part 2!"),
 ]
 
 
@@ -72,6 +72,10 @@ def renderer(img, t, L):
         k = 1 + 0.05 * math.sin(t * 8)
         label(d0, W / 2, 205, "PART 2?", F[110], (255, 90, 110))
         label(d0, W / 2, 335, "Comment YES!", F[56], (255, 255, 255))
+        pl = 1 + 0.05 * math.sin(t * 7)               # subscribe button on the floor
+        bw, bh = 640 * pl, 112 * pl
+        d0.rounded_rectangle((W / 2 - bw / 2, 985 - bh / 2, W / 2 + bw / 2, 985 + bh / 2), 40, fill=(230, 30, 50))
+        v3.text_c(d0, 985 - 40, "SUBSCRIBE", F[72], (255, 255, 255), 1.0, base=(230, 30, 50))
     # continue the stage floor below the 3D canvas so there is no hard crop line
     bottom = fr.getpixel((W // 2, fr.height - 1))[:3]
     d = ImageDraw.Draw(img)
