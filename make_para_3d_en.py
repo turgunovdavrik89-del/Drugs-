@@ -22,7 +22,7 @@ LINES = [
     (7.0, 11.5, "Normally, your liver neutralizes it quickly, so it does no harm.", "clean"),
     (11.5, 16.5, "But alcohol overloads the liver, so that toxic byproduct can build up.", "alcohol"),
     (16.5, 20.5, "That raises the risk of liver damage, especially with heavy drinking.", "risk"),
-    (20.5, 22.5, "Ask a pharmacist about dosing!", "hook"),
+    (20.5, 24.0, "Ask a pharmacist about dosing. And subscribe for more!", "hook"),
 ]
 VOICE = "am_adam"
 
@@ -31,8 +31,15 @@ def overlays(k, d, L, t):
     if k in (0, 5):
         label(d, CX, 290, "ACETAMINOPHEN", F[72], CYAN)
         label(d, CX, 520, "+", F[110], WHITE)
-        label(d, CX, 835, "+ ALCOHOL", F[88], AMBER)
-        label(d, CX, 965, "safe to mix?", F[56], WHITE)
+        label(d, CX, 800, "+ ALCOHOL", F[88], AMBER)
+        if k == 0:
+            label(d, CX, 925, "safe to mix?", F[56], WHITE)
+        else:                                   # subscribe button (pulsing)
+            import math
+            pl = 1 + 0.05 * math.sin(t * 7)
+            bw, bh = 640 * pl, 112 * pl
+            d.rounded_rectangle((CX - bw / 2, 990 - bh / 2, CX + bw / 2, 990 + bh / 2), 40, fill=(230, 30, 50))
+            v3.text_c(d, 990 - 40, "SUBSCRIBE", F[72], WHITE, 1.0, base=(230, 30, 50))
     elif k == 1:
         label(d, CX, 250, "LIVER", F[88], WHITE)
         if L > 1.8:
@@ -92,6 +99,11 @@ def make_audio(path, dur, *a, **k):
 if __name__ == "__main__":
     p3.SCENES = [(a, b, txt, sc) for a, b, txt, sc in LINES]
     p3.overlays = overlays
+    import shutil, subprocess
+    last = os.path.join(p3.FR_DIR, "s5")           # hook scene is periodic (2 s): render L=0.5..4.0 so the video ends on the opening pose
+    if not os.path.isdir(last) or len(os.listdir(last)) != 105:
+        shutil.rmtree(last, ignore_errors=True)
+        subprocess.run(["node", "3d/render3d.js", last, "hook", "0.5", "4.0", "30", "0"], check=True, stdout=subprocess.DEVNULL)
     p3.render_3d()
     v3.defs = p3.defs
     v3.badge = badge
