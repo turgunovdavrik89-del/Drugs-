@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const CW = 1080, CH = 850;
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -115,8 +116,31 @@ function flushPulses() {
   pulses.instanceMatrix.needsUpdate = true; pulses.instanceColor.needsUpdate = true; pulseN = 0;
 }
 
+
+// ---------- aspirin tablet, stomach wall, mucus, sores ----------
+const tablet2 = new THREE.Group(); tablet2.add(new THREE.Mesh(tabletGeo, mat(0xf6f4ee, { roughness: 0.4, clearcoat: 0.5, clearcoatRoughness: 0.2 }))); scene.add(tablet2);
+const wallMat = mat(0xd9566a, { roughness: 0.5, emissive: 0x000000 });
+const wall = new THREE.Mesh(new RoundedBoxGeometry(5.8, 1.5, 1.6, 6, 0.2), wallMat); wall.position.set(0, -1.35, 0); scene.add(wall);
+const mucusMat = mat(0xcfe86a, { transparent: true, opacity: 0.55, roughness: 0.2, depthWrite: false, emissive: 0x6a8a20, emissiveIntensity: 0.15 });
+const mucus = new THREE.Mesh(new RoundedBoxGeometry(5.6, 1, 1.5, 6, 0.2), mucusMat); scene.add(mucus);
+const sores = new THREE.Group();
+[[-2.2, 0.1], [-1.1, -0.2], [0.2, 0.15], [1.3, -0.1], [2.2, 0.2], [-0.4, -0.3]].forEach(([x, z]) => {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), mat(0x8a0f1f, { roughness: 0.4 })); m.position.set(x, -0.6, z); m.userData.x = x; sores.add(m);
+}); scene.add(sores);
+const ACID = new THREE.Color(0xff5a2a), SHIELD = new THREE.Color(0x4ef08a), BLOOD = new THREE.Color(0xb0101f);
+function setMucus(th) { mucus.scale.y = Math.max(0.02, th); mucus.position.y = -0.6 + th / 2; }
+function setSores(e) { sores.children.forEach((m, i) => { const k = clamp(e * 1.3 - i * 0.12); m.scale.set(0.36 * k, 0.1 * k, 0.32 * k); m.position.y = -0.6 + 0.02; }); }
+function acidDrops(L, n, floor) {
+  for (let i = 0; i < n; i++) {
+    const p = (L * 0.5 + i / n) % 1, x = -2.3 + (i * 1.37 + 0.3) % 4.6;
+    orb(x, lerp(1.7, floor, p), 0.1, 1 - sm((p - 0.88) / 0.12), ACID);
+  }
+}
+
 function hideAll() {
-  for (const o of [tablet, pain, cell, nerve, bulb, pulses, cox]) o.visible = false;
+  for (const o of [tablet, pain, cell, nerve, bulb, pulses, cox, tablet2, wall, mucus, sores]) o.visible = false;
+  tablet2.rotation.set(0, 0, 0); tablet2.scale.setScalar(1); tablet2.position.set(0, 0, 0);
+  wallMat.color.set(0xd9566a); wallMat.emissive.set(0x000000); wallMat.emissiveIntensity = 0; setMucus(0.6); setSores(0);
   tablet.rotation.set(0, 0, 0); tablet.scale.setScalar(1); tablet.position.set(0, 0, 0);
   cell.position.set(0, 0, 0); cell.scale.setScalar(1); cox.position.set(0, 0, 0); cox.scale.setScalar(1);
   coxMat.color.set(0x3a9fe8); nerveMat.color.set(0xffd0d0); nerveMat.emissive.set(0xff2020); nerveMat.emissiveIntensity = 0.5;
@@ -180,6 +204,41 @@ const SC = {
     for (let i = 0; i < n; i++) { nerveCurve.getPoint(((L * 0.4 + i / 5) % 1), Pv); orb(Pv.x - 0.15, Pv.y - 0.35, 0.05, 1.0 - 0.4 * g, ORANGE); }
     for (let i = 0; i < 2; i++) pulse(((L * 0.3 + i / 2) % 1), 0.1 + 0.05 * (1 - g), GREEN);
   },
+};
+
+SC.duo = (L, t) => {                  // 2 s periodic hook: aspirin + ibuprofen
+  const w = Math.sin(Math.PI * L);
+  tablet.visible = tablet2.visible = true;
+  tablet.position.set(1.75, -0.05 + 0.08 * Math.sin(Math.PI * L), 0); tablet.rotation.set(1.1 + 0.1 * w, 0, 0.2 + 0.35 * Math.sin(Math.PI * L + 1)); tablet.scale.setScalar(1.2);
+  tablet2.position.set(-1.75, -0.05 + 0.08 * Math.sin(Math.PI * L + 1.5), 0); tablet2.rotation.set(1.1 + 0.1 * w, 0, -0.2 - 0.35 * Math.sin(Math.PI * L)); tablet2.scale.setScalar(1.2);
+};
+SC.cox2 = (L, t) => {                 // both tablets block COX
+  cox.visible = tablet.visible = tablet2.visible = true; cox.position.set(0.5, -0.1, 0); cox.scale.setScalar(1.05);
+  const a = sm(L / 1.4), b = sm((L - 0.7) / 1.4);
+  coxMat.color.lerp(new THREE.Color(0x6e7c93), Math.max(a, b));
+  tablet2.position.set(lerp(-3.2, -0.85, a), lerp(1.4, -0.12, a), 0.2); tablet2.rotation.set(0, 0, Math.PI / 2 + (1 - a) * 2.5); tablet2.scale.setScalar(lerp(0.9, 0.55, a));
+  tablet.position.set(lerp(-3.2, -0.55, b), lerp(2.0, 0.72, b), 0.25); tablet.rotation.set(0, 0, Math.PI / 2 + (1 - b) * 2.5); tablet.scale.setScalar(lerp(0.9, 0.5, b));
+};
+SC.shield = (L, t) => {               // healthy stomach lining repels acid
+  camera.lookAt(0, -0.75, 0);
+  wall.visible = mucus.visible = true; setMucus(0.6);
+  for (let i = 0; i < 6; i++) orb(-2.3 + i * 0.92 + Math.sin(t * 2 + i) * 0.1, -0.35 + 0.15 * Math.sin(t * 3 + i * 2), 0.2, 0.8, SHIELD);
+  acidDrops(L, 5, 0.1);
+};
+SC.weaken = (L, t) => {               // lining thins, acid reaches the wall
+  camera.lookAt(0, -0.75, 0);
+  wall.visible = mucus.visible = sores.visible = true;
+  const k = sm(L / 3.6); setMucus(lerp(0.6, 0.1, k)); setSores(sm((L - 1.6) / 2.6));
+  wallMat.emissive.set(0x601010); wallMat.emissiveIntensity = 0.3 * k;
+  const keep = Math.round(lerp(6, 1, k)); for (let i = 0; i < keep; i++) orb(-2.3 + i * 0.92, -0.4 + 0.1 * Math.sin(t * 3 + i), 0.2, 0.7, SHIELD);
+  acidDrops(L, 7, lerp(0.1, -0.5, k));
+};
+SC.risk = (L, t) => {                 // ulcer / bleeding risk
+  camera.lookAt(0, -0.75, 0);
+  wall.visible = mucus.visible = sores.visible = true; setMucus(0.06); setSores(1);
+  const p = 0.5 + 0.5 * Math.sin(t * 7); wallMat.color.set(0xc23a4e); wallMat.emissive.set(0xa01010); wallMat.emissiveIntensity = 0.15 + 0.3 * p;
+  acidDrops(L * 1.3, 8, -0.55);
+  sores.children.forEach((m, i) => { const q = ((L * 0.5 + i / 6) % 1); orb(m.userData.x, -0.62 - q * 0.9, 0.2, 0.9 * (1 - q), BLOOD); });
 };
 window.ready = true;
 window.draw = (name, L, t) => {
