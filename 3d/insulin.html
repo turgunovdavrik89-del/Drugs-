@@ -1,0 +1,209 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:transparent}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+</head><body>
+<script type="module">
+// Insulin story: sugar cubes (glucose) in a vessel; cell with a locked gate; insulin = golden key; vial; syringe.
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+const CW = 1080, CH = 850;
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(CW, CH); renderer.setClearColor(0, 0);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(32, CW / CH, 0.1, 100);
+camera.position.set(0, 0.7, 9.2); camera.lookAt(0, -0.1, 0);
+const key = new THREE.DirectionalLight(0xfff0dc, 2.0); key.position.set(-4, 6, 6); scene.add(key);
+const rim = new THREE.DirectionalLight(0x59d8ff, 2.0); rim.position.set(5, 2, -5); scene.add(rim);
+const rim2 = new THREE.DirectionalLight(0xff9ad0, 0.9); rim2.position.set(-6, -1, -3); scene.add(rim2);
+scene.add(new THREE.HemisphereLight(0xbcd8ff, 0x331a20, 0.5));
+
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const sm = k => { k = clamp(k); return k * k * (3 - 2 * k); };
+const lerp = (a, b, k) => a + (b - a) * k;
+const sstep = (a, b, x) => sm((x - a) / (b - a));
+const mat = (c, o = {}) => new THREE.MeshPhysicalMaterial(Object.assign({ color: c, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.2 }, o));
+
+// ---------- instanced pools ----------
+const dummy = new THREE.Object3D();
+class Pool {
+  constructor(geo, material, n) { this.m = new THREE.InstancedMesh(geo, material, n); this.n = n; this.i = 0; this.m.frustumCulled = false; scene.add(this.m); }
+  reset() { this.i = 0; }
+  add(x, y, z, s, rx = 0, ry = 0, rz = 0) {
+    if (this.i >= this.n) return;
+    dummy.position.set(x, y, z); dummy.rotation.set(rx, ry, rz); dummy.scale.setScalar(Math.max(s, 1e-4)); dummy.updateMatrix();
+    this.m.setMatrixAt(this.i++, dummy.matrix);
+  }
+  flush() { dummy.scale.setScalar(1e-4); dummy.updateMatrix(); for (let k = this.i; k < this.n; k++) this.m.setMatrixAt(k, dummy.matrix); this.m.instanceMatrix.needsUpdate = true; }
+}
+const cubes = new Pool(new RoundedBoxGeometry(1, 1, 1, 4, 0.14), mat(0xfaf6f0, { roughness: 0.22, clearcoat: 1, sheen: 0.4, sheenColor: new THREE.Color(0xffd6ea) }), 70);
+function rbcGeo() {
+  const R = 0.5, pts = [];
+  const h = r => 0.5 * R * Math.sqrt(Math.max(0, 1 - (r / R) ** 2)) * (0.2072 + 2.0026 * (r / R) ** 2 - 1.1228 * (r / R) ** 4) * 1.1;
+  for (let i = 0; i <= 24; i++) { const r = R * i / 24; pts.push(new THREE.Vector2(r, h(r))); }
+  const lo = pts.slice().reverse().map(p => new THREE.Vector2(p.x, -p.y));
+  return new THREE.LatheGeometry(lo.concat(pts.slice(1)), 40);
+}
+const rbc = new Pool(rbcGeo(), mat(0xd8283a, { roughness: 0.4, clearcoat: 0.6 }), 24);
+const sparks = new Pool(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffd34d }), 60);
+
+// ---------- vessel (hook) ----------
+const vesselMat = new THREE.MeshPhysicalMaterial({ color: 0xff6a7a, transparent: true, opacity: 0.13, roughness: 0.1, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false });
+const vessel = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 9, 48, 1, true), vesselMat); vessel.rotation.z = Math.PI / 2; scene.add(vessel);
+
+// ---------- cell with a gate ----------
+const cell = new THREE.Group(); scene.add(cell);
+const memMat = mat(0xf09aa8, { transparent: true, opacity: 0.62, roughness: 0.25, clearcoat: 1, emissive: 0x000000, emissiveIntensity: 0 });
+const membrane = new THREE.Mesh(new THREE.SphereGeometry(1.3, 64, 48), memMat); cell.add(membrane);
+const nucleus = new THREE.Mesh(new THREE.SphereGeometry(0.52, 40, 32), mat(0x7b5bd6, { roughness: 0.3 })); nucleus.position.set(0.25, 0.05, 0); cell.add(nucleus);
+const gateMat = mat(0x8a93a6, { metalness: 0.7, roughness: 0.3 });
+const gateTop = new THREE.Mesh(new RoundedBoxGeometry(0.34, 0.5, 0.7, 3, 0.07), gateMat);
+const gateBot = new THREE.Mesh(new RoundedBoxGeometry(0.34, 0.5, 0.7, 3, 0.07), gateMat);
+const gateFrame = new THREE.Mesh(new RoundedBoxGeometry(0.2, 1.5, 0.9, 3, 0.07), mat(0x4d566a, { metalness: 0.5 }));
+gateTop.position.set(-1.28, 0.26, 0); gateBot.position.set(-1.28, -0.26, 0); gateFrame.position.set(-1.1, 0, 0);
+cell.add(gateFrame, gateTop, gateBot);
+cell.position.set(1.35, -0.1, 0);
+const GATE_X = 1.35 - 1.28;     // world x of the gate
+
+// ---------- golden key (insulin) ----------
+const goldMat = mat(0xffc233, { metalness: 1, roughness: 0.22, clearcoat: 0.6, emissive: 0x6a4300, emissiveIntensity: 0.5 });
+const keyG = new THREE.Group();
+const kHead = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.11, 20, 40), goldMat); kHead.position.x = -0.9;
+const kShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.4, 16), goldMat); kShaft.rotation.z = Math.PI / 2; kShaft.position.x = -0.1;
+const kT1 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.28, 0.1), goldMat); kT1.position.set(0.45, -0.14, 0);
+const kT2 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.2, 0.1), goldMat); kT2.position.set(0.25, -0.1, 0);
+keyG.add(kHead, kShaft, kT1, kT2); scene.add(keyG);
+
+// ---------- insulin vial ----------
+function labelTex() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 512, 256);
+  g.fillStyle = '#e63950'; g.fillRect(0, 0, 512, 54); g.fillRect(0, 202, 512, 54);
+  g.fillStyle = '#16345e'; g.font = 'bold 76px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('INSULIN', 256, 128);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const vial = new THREE.Group(); scene.add(vial);
+const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xcfe9ff, transparent: true, opacity: 0.28, roughness: 0.04, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false });
+const body = new THREE.Mesh(new THREE.LatheGeometry([[0, -1.3], [0.7, -1.3], [0.78, -1.22], [0.8, -1.1], [0.8, 0.5], [0.76, 0.78], [0.45, 0.95], [0.4, 1.15], [0, 1.15]].map(p => new THREE.Vector2(p[0], p[1])), 48), glassMat);
+const liquid = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 1.55, 40), mat(0x7fe3ff, { transparent: true, opacity: 0.55, roughness: 0.1, emissive: 0x1a90b0, emissiveIntensity: 0.35 }));
+liquid.position.y = -0.5;
+const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.48, 0.32, 40), mat(0xc8ccd6, { metalness: 1, roughness: 0.3 })); cap.position.y = 1.25;
+const stopper = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.1, 32), mat(0x333840)); stopper.position.y = 1.43;
+const lab = new THREE.Mesh(new THREE.CylinderGeometry(0.815, 0.815, 1.0, 48, 1, true, -Math.PI * 0.5, Math.PI * 1.7), new THREE.MeshStandardMaterial({ map: labelTex(), roughness: 0.6, side: THREE.DoubleSide }));
+lab.position.y = -0.35; lab.rotation.y = 0.0;
+vial.add(body, liquid, cap, stopper, lab);
+
+// ---------- syringe ----------
+const syr = new THREE.Group(); scene.add(syr);
+const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 2.8, 40, 1, true), new THREE.MeshPhysicalMaterial({ color: 0xd8ecff, transparent: true, opacity: 0.3, roughness: 0.05, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false }));
+barrel.rotation.z = Math.PI / 2; barrel.position.x = 0;
+const syLiq = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 1, 32), mat(0x7fe3ff, { transparent: true, opacity: 0.6, emissive: 0x1a90b0, emissiveIntensity: 0.4 }));
+syLiq.rotation.z = Math.PI / 2;
+const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.08, 40), mat(0xdfe6f2)); flange.rotation.z = Math.PI / 2; flange.position.x = -1.4;
+const rod = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.12, 0.5), mat(0xeef2fa)); const rod2 = rod.clone(); rod2.rotation.x = Math.PI / 2;
+const rodG = new THREE.Group(); rodG.add(rod, rod2);
+const thumb = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.1, 36), mat(0xe63950)); thumb.rotation.z = Math.PI / 2;
+const stopP = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.22, 32), mat(0x222831)); stopP.rotation.z = Math.PI / 2;
+const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.34, 0.3, 24), mat(0xdfe6f2)); hub.rotation.z = -Math.PI / 2; hub.position.x = 1.55;
+const needle = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.3, 12), mat(0xcfd6e2, { metalness: 1, roughness: 0.2 })); needle.rotation.z = Math.PI / 2; needle.position.x = 2.3;
+syr.add(barrel, syLiq, flange, rodG, thumb, stopP, hub, needle);
+
+function hideAll() {
+  for (const o of [vessel, cell, keyG, vial, syr]) o.visible = false;
+  cell.position.set(1.35, -0.1, 0); cell.scale.setScalar(1);
+  memMat.color.set(0xf09aa8); memMat.emissive.set(0x000000); memMat.emissiveIntensity = 0;
+  gateTop.position.y = 0.26; gateBot.position.y = -0.26;
+  camera.position.set(0, 0.7, 9.2); camera.lookAt(0, -0.1, 0);
+  cubes.reset(); rbc.reset(); sparks.reset();
+}
+const cube = (x, y, z, s, t, i) => cubes.add(x, y, z, s, t * 0.8 + i, t * 0.6 + i * 2, i * 0.5);
+const frac = x => x - Math.floor(x);
+
+// ---------- scenes ----------
+const SC = {
+  hook(L, t) {                         // 2 s periodic: sugar flooding a blood vessel
+    vessel.visible = true;
+    for (let i = 0; i < 34; i++) {
+      const x = -4.4 + 8.8 * frac(i * 0.137 + L / 2), y = -0.9 + 1.8 * frac(i * 0.618), z = -0.7 + 1.4 * frac(i * 0.311);
+      cubes.add(x, y, z, 0.27, Math.PI * L + i, Math.PI * L * 0.5 + i * 2, i * 0.5);
+    }
+    for (let i = 0; i < 9; i++) {
+      const x = -4.4 + 8.8 * frac(i * 0.211 + 0.07 + L / 2), y = -0.8 + 1.6 * frac(i * 0.71 + 0.3);
+      rbc.add(x, y, -0.2, 1.0, 1.1 + 0.3 * Math.sin(i), Math.PI * L + i, 0);
+    }
+    vesselMat.opacity = 0.13 + 0.03 * Math.sin(Math.PI * L * 2);
+  },
+  locked(L, t) {                       // sugar can't get in: gate is shut
+    cell.visible = true;
+    const sad = 0.5 + 0.5 * Math.sin(t * 2);
+    cell.scale.setScalar(0.94 + 0.03 * sad); memMat.color.set(0xb89aa6);
+    for (let i = 0; i < 18; i++) {
+      const ph = Math.abs(Math.sin(Math.PI * (L * 0.5 + i / 18)));
+      const x = GATE_X - 0.25 - 2.8 * ph, y = -1.6 + 3.0 * frac(i * 0.618), z = -0.5 + frac(i * 0.37);
+      cube(x, y + 0.15 * Math.sin(t * 4 + i), z, 0.25, t, i);
+    }
+    for (let i = 0; i < 4; i++) { const p = frac(L * 0.6 + i / 4); sparks.add(GATE_X - 0.18, -0.1 + (i - 1.5) * 0.45, 0.45, 0.06 * (1 - p) * 2, 0, 0, 0); }
+  },
+  vial(L, t) {                         // insulin vial appears
+    vial.visible = true;
+    const a = sm(L / 1.2);
+    vial.position.set(0, lerp(-3.2, -0.45, a) + 0.08 * Math.sin(t * 2), 0);
+    vial.rotation.set(0.12, t * 0.9 + 0.3, -0.08); vial.scale.setScalar(1.3);
+    for (let i = 0; i < 22; i++) {
+      const p = frac(L * 0.25 + i * 0.137), ang = i * 2.4;
+      sparks.add(Math.cos(ang) * (1.5 + 0.9 * frac(i * 0.37)), -1.4 + 3.2 * p, 0.6 * Math.sin(ang), 0.04 + 0.04 * frac(i * 0.5), 0, 0, 0);
+    }
+  },
+  key(L, t) {                          // golden key opens the gate; sugar flows in
+    cell.visible = keyG.visible = true;
+    const a = sm(L / 1.2), open = sm((L - 1.2) / 0.6);
+    keyG.position.set(lerp(-3.4, GATE_X - 0.75, a), lerp(1.7, -0.1, a), 0.15);
+    keyG.rotation.set(0, 0, lerp(0.9, 0, a)); keyG.rotation.y = 0.2 * Math.sin(t * 3);
+    keyG.scale.setScalar(1.0);
+    if (L > 1.9) { const f = sstep(1.9, 2.5, L); keyG.position.x = lerp(GATE_X - 0.75, GATE_X - 1.9, f); keyG.scale.setScalar(1 - 0.0 * f); }
+    gateTop.position.y = 0.26 + 0.5 * open; gateBot.position.y = -0.26 - 0.5 * open;
+    memMat.color.set(0xb89aa6).lerp(new THREE.Color(0xff9db0), open);
+    memMat.emissive.set(0x30e080); memMat.emissiveIntensity = 0.45 * open * (0.7 + 0.3 * Math.sin(t * 6));
+    cell.scale.setScalar(0.96 + 0.07 * open);
+    const lock = 1 - sstep(1.2, 1.6, L), flow = sstep(1.7, 2.2, L);
+    for (let i = 0; i < 12; i++) if (lock > 0.01) {
+      const ph = Math.abs(Math.sin(Math.PI * (L * 0.5 + i / 12)));
+      cube(GATE_X - 0.25 - 2.8 * ph, -1.5 + 2.8 * frac(i * 0.618), -0.5 + frac(i * 0.37), 0.25 * lock, t, i);
+    }
+    if (flow > 0) for (let i = 0; i < 12; i++) {
+      const p = frac((L - 1.7) * 0.4 + i / 12), x = lerp(-3.4, 1.7, p);
+      const y = lerp(-0.9 + 1.8 * frac(i * 0.618), -0.1 + 0.4 * Math.sin(i), sm(p * 1.6));
+      cube(x, y, -0.2 + 0.4 * frac(i * 0.37), 0.25 * flow * (1 - sstep(0.4, 0.75, p)), t, i);
+    }
+  },
+  syringe(L, t) {                      // insulin injection
+    syr.visible = true;
+    const a = sm(L / 1.0), push = sm((L - 1.2) / 2.2);
+    syr.position.set(lerp(-1.2, 0, a) - 0.2, lerp(1.0, 0.05, a), 0); syr.rotation.set(0.0, -0.45, 0.32);
+    syr.scale.setScalar(1.05);
+    const sx = lerp(-1.1, 1.2, push);
+    syLiq.scale.set(1, 1.4 - sx + 0.0001, 1); syLiq.position.x = (sx + 1.4) / 2; stopP.position.x = sx;
+    rodG.position.x = sx - 1.1; thumb.position.x = sx - 2.2;
+    syr.updateMatrixWorld(true);
+    if (L > 1.2 && push < 1) for (let i = 0; i < 7; i++) {
+      const p = frac((L - 1.2) * 0.9 + i / 7), v = new THREE.Vector3(2.95 + p * 0.9, (p * p) * -0.5 + 0.05 * Math.sin(i * 5), 0.05 * Math.cos(i * 3));
+      syr.localToWorld(v); sparks.add(v.x, v.y, v.z, 0.07 * (1 - p) + 0.02, 0, 0, 0);
+    }
+  },
+  end(L, t) { SC.hook(L, t); },
+};
+window.ready = true;
+window.draw = (name, L, t) => {
+  hideAll();
+  SC[name](L, t);
+  cubes.flush(); rbc.flush(); sparks.flush();
+  renderer.render(scene, camera);
+  return renderer.domElement.toDataURL('image/png');
+};
+</script></body></html>
