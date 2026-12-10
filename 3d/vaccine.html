@@ -1,0 +1,177 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:transparent}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+</head><body>
+<script type="module">
+// Vaccine story: spiky virus, syringe, white blood cell, Y antibodies, Earth.
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const CW = 1080, CH = 850;
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(CW, CH); renderer.setClearColor(0, 0);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(32, CW / CH, 0.1, 100);
+camera.position.set(0, 0.5, 9.2); camera.lookAt(0, -0.1, 0);
+const key = new THREE.DirectionalLight(0xfff0dc, 2.0); key.position.set(-4, 6, 6); scene.add(key);
+const rim = new THREE.DirectionalLight(0x59d8ff, 2.0); rim.position.set(5, 2, -5); scene.add(rim);
+const rim2 = new THREE.DirectionalLight(0xff9ad0, 0.9); rim2.position.set(-6, -1, -3); scene.add(rim2);
+scene.add(new THREE.HemisphereLight(0xbcd8ff, 0x331a20, 0.5));
+
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const sm = k => { k = clamp(k); return k * k * (3 - 2 * k); };
+const lerp = (a, b, k) => a + (b - a) * k;
+const sstep = (a, b, x) => sm((x - a) / (b - a));
+const frac = x => x - Math.floor(x);
+const mat = (c, o = {}) => new THREE.MeshPhysicalMaterial(Object.assign({ color: c, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.2 }, o));
+
+// ---------- sparks ----------
+const dummy = new THREE.Object3D();
+const SPN = 80, sparks = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }), SPN);
+sparks.frustumCulled = false; scene.add(sparks); let spi = 0;
+const spark = (x, y, z, s, col) => { if (spi >= SPN) return; dummy.position.set(x, y, z); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(Math.max(s, 1e-4)); dummy.updateMatrix(); sparks.setMatrixAt(spi, dummy.matrix); sparks.setColorAt(spi, new THREE.Color(col)); spi++; };
+function flushSparks() { dummy.scale.setScalar(1e-4); dummy.updateMatrix(); for (let k = spi; k < SPN; k++) sparks.setMatrixAt(k, dummy.matrix); sparks.instanceMatrix.needsUpdate = true; if (sparks.instanceColor) sparks.instanceColor.needsUpdate = true; }
+
+// ---------- virus prefab ----------
+const coreGeo = new THREE.IcosahedronGeometry(1, 3), spGeo = new THREE.ConeGeometry(0.1, 0.42, 10), capGeo = new THREE.SphereGeometry(0.15, 14, 10);
+const tipDirs = (() => { const g = new THREE.IcosahedronGeometry(1, 1), P = g.attributes.position, seen = new Set(), out = []; for (let i = 0; i < P.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(P, i).normalize(), k = v.toArray().map(x => x.toFixed(3)).join(); if (!seen.has(k)) { seen.add(k); out.push(v); } } return out; })();
+function makeVirus(color, spike) {
+  const g = new THREE.Group(), cm = mat(color, { roughness: 0.4 }), sm_ = mat(spike, { roughness: 0.3, emissive: spike, emissiveIntensity: 0.15 });
+  g.add(new THREE.Mesh(coreGeo, cm));
+  for (const d of tipDirs) {
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
+    const c = new THREE.Mesh(spGeo, sm_); c.position.copy(d).multiplyScalar(1.12); c.quaternion.copy(q);
+    const s = new THREE.Mesh(capGeo, sm_); s.position.copy(d).multiplyScalar(1.38);
+    g.add(c, s);
+  }
+  g.userData = { cm, sm: sm_, cm0: new THREE.Color(color), sm0: new THREE.Color(spike) };
+  g.visible = false; scene.add(g); return g;
+}
+const virus = makeVirus(0xc2233a, 0xff8a3a);
+const smalls = []; for (let i = 0; i < 10; i++) smalls.push(makeVirus(0xc2233a, 0xff8a3a));
+const weak = []; for (let i = 0; i < 6; i++) weak.push(makeVirus(0x8fcf9a, 0xc8f0a8));
+
+// ---------- antibodies (Y) ----------
+const abMat = mat(0x3df0a0, { emissive: 0x0a8a55, emissiveIntensity: 0.55, metalness: 0.1 });
+const armGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.42, 10), stemGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.5, 10);
+function makeY() {
+  const g = new THREE.Group();   // arm tips at origin, stem toward +Y
+  for (const s of [-1, 1]) { const a = new THREE.Mesh(armGeo, abMat); a.position.set(s * 0.14, 0.17, 0); a.rotation.z = -s * 0.55; g.add(a); }
+  const st = new THREE.Mesh(stemGeo, abMat); st.position.y = 0.58; g.add(st);
+  g.visible = false; scene.add(g); return g;
+}
+const Ys = []; for (let i = 0; i < 30; i++) Ys.push(makeY());
+const Yq = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), tv = new THREE.Vector3();
+function placeY(i, pos, dir, s = 1) { const y = Ys[i]; y.visible = true; y.position.copy(pos); y.quaternion.copy(Yq.setFromUnitVectors(UP, tv.copy(dir).normalize())); y.scale.setScalar(s); }
+
+// ---------- white blood cell ----------
+const wbc = new THREE.Group(); scene.add(wbc);
+const wMat = mat(0xeaf4ff, { transparent: true, opacity: 0.55, roughness: 0.2, clearcoat: 1, emissive: 0x000000, emissiveIntensity: 0 });
+wbc.add(new THREE.Mesh(new THREE.SphereGeometry(1.3, 56, 40), wMat));
+for (const p of [[-0.3, 0.2, 0.1], [0.25, 0.3, 0], [0.05, -0.3, 0.1]]) { const n = new THREE.Mesh(new THREE.SphereGeometry(0.4, 32, 24), mat(0x7b5bd6)); n.position.set(...p); wbc.add(n); }
+wbc.visible = false;
+
+// ---------- syringe ----------
+const syr = new THREE.Group(); scene.add(syr);
+const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 2.8, 40, 1, true), new THREE.MeshPhysicalMaterial({ color: 0xd8ecff, transparent: true, opacity: 0.3, roughness: 0.05, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false }));
+barrel.rotation.z = Math.PI / 2;
+const syLiq = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 1, 32), mat(0xbff5c8, { transparent: true, opacity: 0.65, emissive: 0x2a8a4a, emissiveIntensity: 0.35 })); syLiq.rotation.z = Math.PI / 2;
+const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.08, 40), mat(0xdfe6f2)); flange.rotation.z = Math.PI / 2; flange.position.x = -1.4;
+const rod = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.12, 0.5), mat(0xeef2fa)), rod2 = rod.clone(); rod2.rotation.x = Math.PI / 2;
+const rodG = new THREE.Group(); rodG.add(rod, rod2);
+const thumb = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.1, 36), mat(0xe63950)); thumb.rotation.z = Math.PI / 2;
+const stopP = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.22, 32), mat(0x222831)); stopP.rotation.z = Math.PI / 2;
+const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.34, 0.3, 24), mat(0xdfe6f2)); hub.rotation.z = -Math.PI / 2; hub.position.x = 1.55;
+const needle = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.3, 12), mat(0xcfd6e2, { metalness: 1, roughness: 0.2 })); needle.rotation.z = Math.PI / 2; needle.position.x = 2.3;
+syr.add(barrel, syLiq, flange, rodG, thumb, stopP, hub, needle); syr.visible = false;
+
+// ---------- Earth ----------
+function earthTex() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, 512); gr.addColorStop(0, '#2a7fd6'); gr.addColorStop(1, '#1b5fb0'); g.fillStyle = gr; g.fillRect(0, 0, 1024, 512);
+  g.fillStyle = '#4fbf6a';
+  let s = 7; const r = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  for (let i = 0; i < 26; i++) { const x = r() * 1024, y = 90 + r() * 330; for (let k = 0; k < 7; k++) { g.beginPath(); g.ellipse(x + (r() - 0.5) * 120, y + (r() - 0.5) * 70, 30 + r() * 60, 18 + r() * 34, r() * 3, 0, 7); g.fill(); } }
+  g.fillStyle = '#f2f7ff'; g.fillRect(0, 0, 1024, 26); g.fillRect(0, 486, 1024, 26);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; return t;
+}
+const earth = new THREE.Group(); scene.add(earth);
+earth.add(new THREE.Mesh(new THREE.SphereGeometry(1.5, 64, 48), mat(0xffffff, { map: earthTex(), roughness: 0.55, clearcoat: 0.3 })));
+const glow = new THREE.Mesh(new THREE.SphereGeometry(1.75, 48, 32), new THREE.MeshBasicMaterial({ color: 0x6dffa8, transparent: true, opacity: 0.16, side: THREE.BackSide, depthWrite: false })); earth.add(glow);
+earth.visible = false;
+
+function hideAll() {
+  for (const o of [virus, wbc, syr, earth, ...smalls, ...weak, ...Ys]) o.visible = false;
+  virus.userData.cm.color.copy(virus.userData.cm0); virus.userData.sm.color.copy(virus.userData.sm0); virus.userData.sm.emissive.copy(virus.userData.sm0);
+  virus.position.set(0, 0, 0); virus.rotation.set(0, 0, 0); virus.scale.setScalar(1);
+  wbc.position.set(0, 0, 0); wbc.scale.setScalar(1); wMat.emissive.set(0); wMat.emissiveIntensity = 0;
+  camera.position.set(0, 0.5, 9.2); camera.lookAt(0, -0.1, 0);
+  spi = 0;
+}
+
+// ---------- scenes ----------
+const SC = {
+  hook(L, t) {                         // 2 s periodic: menacing virus
+    virus.visible = true;
+    virus.position.set(0, 0.05 * Math.sin(Math.PI * L), 0); virus.rotation.set(0.35, Math.PI * L, 0.1); virus.scale.setScalar(1.05 + 0.04 * Math.sin(2 * Math.PI * L));
+    smalls.forEach((v, i) => { const a = Math.PI * L + i * 0.628, r = 2.1 + 0.3 * Math.sin(i * 2.1), h = Math.sin(a * 2 + i) * 0.75; v.visible = true; v.position.set(Math.cos(a) * r * 1.15, h, Math.sin(a) * 1.4 - 1.2); v.rotation.set(a, a * 2, 0); v.scale.setScalar(0.27); });
+  },
+  syringe(L, t) {                      // Jenner: first vaccination
+    syr.visible = true;
+    const a = sm(L / 1.0), push = sm((L - 1.2) / 2.0);
+    syr.position.set(lerp(-2.8, -1.9, a), lerp(1.0, 0.1, a), 0); syr.rotation.set(0, -0.35, 0.18); syr.scale.setScalar(1.05);
+    const sx = lerp(-1.1, 1.2, push);
+    syLiq.scale.set(1, 1.4 - sx + 0.0001, 1); syLiq.position.x = (sx + 1.4) / 2; stopP.position.x = sx; rodG.position.x = sx - 1.1; thumb.position.x = sx - 2.2;
+    syr.updateMatrixWorld(true);
+    weak.forEach((v, i) => {
+      const p = frac((L - 1.2) * 0.45 + i / 6); if (L < 1.2 || push >= 1 && p > 0.98) return;
+      const loc = new THREE.Vector3(2.95 + p * 1.6, (p * p) * -0.2 + 0.1 * Math.sin(i * 5), 0.1 * Math.cos(i * 3)); syr.localToWorld(loc);
+      v.visible = true; v.position.copy(loc); v.rotation.set(L * 2 + i, L * 3 + i, 0); v.scale.setScalar(0.26 * (1 - sstep(0.8, 1, p)) + 0.02);
+    });
+  },
+  memory(L, t) {                       // white cell meets the weak virus, remembers it
+    wbc.visible = true; wbc.position.set(-0.4, -0.1, 0); wbc.scale.setScalar(1.15 + 0.03 * Math.sin(t * 3));
+    const w = weak[0], k = sm(L / 1.4);
+    w.visible = true; w.position.set(lerp(3.0, -0.4, k), lerp(1.2, -0.1, k), 0.2); w.rotation.set(t * 2, t * 3, 0); w.scale.setScalar(0.3 * (1 - 0.7 * sstep(0.75, 1, k)));
+    if (k >= 1) w.visible = false;
+    const f = sstep(1.5, 2.2, L); wMat.emissive.set(0x30e0a0); wMat.emissiveIntensity = 0.35 * f;
+    if (f > 0) for (let i = 0; i < 14; i++) {
+      const a = i * 0.449 + t * 0.6, r = lerp(1.0, 2.2 + 0.4 * frac(i * 0.37), sm(f)), v = new THREE.Vector3(Math.cos(a), Math.sin(a) * 0.8, 0.1 * Math.sin(i));
+      placeY(i, v.clone().multiplyScalar(r).add(wbc.position), v.clone().negate(), 0.95 * f);
+    }
+  },
+  defend(L, t) {                       // real virus arrives; antibodies cover it
+    virus.visible = true;
+    const k = sm(L / 3.2), fx = lerp(2.9, 0.9, sm(L / 1.2));
+    virus.position.set(fx, 0, 0); virus.rotation.set(0.3, t * (1.0 - 0.8 * k), 0); virus.scale.setScalar(0.95 * (1 - 0.35 * sstep(2.6, 4.0, L)));
+    virus.userData.cm.color.copy(virus.userData.cm0).lerp(new THREE.Color(0x667088), k); virus.userData.sm.color.copy(virus.userData.sm0).lerp(new THREE.Color(0x667088), k); virus.userData.sm.emissive.set(0x000000);
+    virus.updateMatrixWorld(true);
+    const n = Math.min(Ys.length, tipDirs.length);
+    for (let i = 0; i < n; i++) {
+      const arrive = sstep(0.4 + i * 0.07, 1.2 + i * 0.07, L), d = tipDirs[i].clone().applyQuaternion(virus.quaternion);
+      const tip = d.clone().multiplyScalar(1.4 * virus.scale.x).add(virus.position);
+      const start = new THREE.Vector3(-3.4 + 0.2 * Math.sin(i), -1.8 + 3.6 * frac(i * 0.618), 0.5);
+      placeY(i, start.clone().lerp(tip, arrive), d.clone().lerp(tip.clone().sub(start).negate().normalize(), 1 - arrive), 0.95);
+    }
+  },
+  gone(L, t) {                         // virus vanishes from Earth
+    earth.visible = true; earth.rotation.y = t * 0.45; earth.position.set(0, -0.05, 0); earth.scale.setScalar(1.05 + 0.02 * Math.sin(t * 2));
+    smalls.forEach((v, i) => { const k = sstep(0.2 + i * 0.12, 2.0 + i * 0.12, L), a = t * 1.3 + i * 0.628, r = lerp(2.3, 3.6, k); v.visible = k < 0.98; v.position.set(Math.cos(a) * r * 1.1, Math.sin(a * 1.3) * 1.1, Math.sin(a) * 1.2 - 0.5); v.rotation.set(a, a * 2, 0); v.scale.setScalar(0.34 * (1 - k)); });
+    if (L > 2.0) for (let i = 0; i < 26; i++) { const a = i * 0.8 + t * 0.7, r = 1.9 + 0.6 * frac(i * 0.37), p = frac(L * 0.3 + i * 0.137); spark(Math.cos(a) * r * 1.2, Math.sin(a) * r * 0.9, 0.3, 0.07 * Math.sin(Math.PI * p) + 0.01, 0x7dffb0); }
+  },
+  end(L, t) { SC.hook(L, t); },
+};
+window.ready = true;
+window.draw = (name, L, t) => {
+  hideAll();
+  SC[name](L, t);
+  flushSparks();
+  renderer.render(scene, camera);
+  return renderer.domElement.toDataURL('image/png');
+};
+</script></body></html>
