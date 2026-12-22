@@ -163,9 +163,12 @@ par("^1^Department of Medical Chemistry, Institute of Biochemistry, Samarkand St
 par("^2^Academic Lyceum of Samarkand State University named after Sharof Rashidov, 237 Rudakiy Street, Samarkand, Uzbekistan",'c',size=11,after=0,indent=False)
 par("E-mail: turgunov.davrik89@gmail.com; position, academic degree, tel.: [[to be added]]",'c',size=11,after=6,indent=False)
 # protected abstract blocks (verbatim)
-for k,el in enumerate(prot_abs):
-    put(el)
-    if k in (1,3): spacer(4)
+ABS=[("Abstract. ",'The azomethine methyl (*E*)-4-((4-chlorobenzylidene)amino)-1-methyl-1*H*-pyrazole-5-carboxylate was obtained in 76% yield from the amino ester and 4-chlorobenzaldehyde (toluene, 110 °C). *In silico* ADME analysis showed full drug-likeness; antiproliferative potential is discussed.',"Keywords: ","methyl 4-amino-1-methyl-1*H*-pyrazole-5-carboxylate, 4-chlorobenzaldehyde, azomethine (Schiff base), pyrazole, ADME, anticancer activity"),
+("Annotatsiya. ",'Azometin – metil (*E*)-4-((4-xlorbenziliden)amino)-1-metil-1*H*-pirazol-5-karboksilat aminoefir va 4-xlorbenzaldegiddan (toluol, 110 °C) 76% unum bilan olindi. *In silico* ADME tahlili dori-o‘xshashlikni ko‘rsatdi; antiproliferativ faollik imkoniyati muhokama qilindi.',"Kalit so‘zlar: ","metil 4-amino-1-metil-1*H*-pirazol-5-karboksilat, 4-xlorbenzaldegid, azometin (Shiff asosi), pirazol, ADME, saratonga qarshi faollik"),
+("Аннотация. ",'Азометин – метил (*E*)-4-((4-хлорбензилиден)амино)-1-метил-1*H*-пиразол-5-карбоксилат – получен с выходом 76% из аминоэфира и 4-хлорбензальдегида (толуол, 110 °C). *In silico* ADME-анализ показал лекарственное подобие; обсуждён антипролиферативный потенциал.',"Ключевые слова: ","метил 4-амино-1-метил-1*H*-пиразол-5-карбоксилат, 4-хлорбензальдегид, азометин (основание Шиффа), пиразол, ADME, противоопухолевая активность")]
+for a_,b_,c_,d_ in ABS:
+    par("**"+a_+"**"+b_,'j',size=11,after=1,indent=False)
+    par("**"+c_+"**"+d_,'j',size=11,after=4,indent=False)
 spacer(6)
 # graphical abstract (verbatim drawing, scaled to fit A4 text width)
 gp=doc.add_paragraph(); gp.alignment=WD_ALIGN_PARAGRAPH.CENTER; gp.paragraph_format.space_before=Pt(4); gp.paragraph_format.space_after=Pt(4)
