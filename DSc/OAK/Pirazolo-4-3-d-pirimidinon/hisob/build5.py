@@ -133,7 +133,9 @@ def scale_drawings(run,width_cm):
 SP="2-methyl-5,6,7,8-tetrahydropyrazolo[4,3-*d*]pyrido[1,2-*a*]pyrimidin-10(2*H*)-one"
 AM="methyl 4-amino-1-methyl-1*H*-pyrazole-3-carboxylate"
 # ---------------------------------------------------------------- header
-par("SYNTHESIS OF 2-METHYL-5,6,7,8-TETRAHYDROPYRAZOLO[4,3-*d*]PYRIDO[1,2-*a*]PYRIMIDIN-10(2*H*)-ONE",'c',bold=True,after=3,indent=False)
+par("SYNTHESIS, STRUCTURAL CHARACTERISATION AND *IN SILICO* ADME PROFILE OF 2-METHYL-5,6,7,8-TETRAHYDROPYRAZOLO[4,3-*d*]PYRIDO[1,2-*a*]PYRIMIDIN-10(2*H*)-ONE",'c',bold=True,after=3,indent=False)
+par("2-METIL-5,6,7,8-TETRAGIDROPIRAZOLO[4,3-*d*]PIRIDO[1,2-*a*]PIRIMIDIN-10(2*H*)-ONNING SINTEZI, TUZILISHI VA *IN SILICO* ADME PROFILI",'c',size=11,bold=True,after=3,indent=False)
+par("СИНТЕЗ, СТРОЕНИЕ И *IN SILICO* ADME-ПРОФИЛЬ 2-МЕТИЛ-5,6,7,8-ТЕТРАГИДРОПИРАЗОЛО[4,3-*d*]ПИРИДО[1,2-*a*]ПИРИМИДИН-10(2*H*)-ОНА",'c',size=11,bold=True,after=4,indent=False)
 par("**Davron Turgunov**^1^, **Khurshed Bozorov**^1^",'c',after=2,indent=False)
 par("^1^Department of Medicinal Chemistry, Institute of Biochemistry, Samarkand State University, University Blvd. 15, Samarkand, 140104, Uzbekistan",'c',size=11,after=0,indent=False)
 par("E-mail: turgunov.davrik89@gmail.com",'c',size=11,after=6,indent=False)
